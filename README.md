@@ -48,7 +48,7 @@ To keep sparse scenes minimalist while preventing dense multi-character scenes f
 s_{\text{eff}} = \begin{cases} s_0 & \text{if } \dfrac{P_t}{s_0} \le N_{\max} \\[6pt] \dfrac{P_t}{N_{\max}} & \text{otherwise} \end{cases}
 ```
 
-Each contour $C_k$ receives $n_k = \max(4, \operatorname{round}(L(C_k) / s_{\text{eff}}))$ vertices. Parameterizing $C_k$ by cumulative Euclidean arc length $\ell_j = \sum_{r=1}^{j} \lVert \mathbf{c}_r - \mathbf{c}_{r-1} \rVert_2$, vertices are sampled uniformly at distances:
+Each contour $C_k$ receives $n_k = \max(4, \text{round}(L(C_k) / s_{\text{eff}}))$ vertices. Parameterizing $C_k$ by cumulative Euclidean arc length $\ell_j = \sum_{r=1}^{j} \lVert \mathbf{c}_r - \mathbf{c}_{r-1} \rVert_2$, vertices are sampled uniformly at distances:
 
 ```math
 d_i = \frac{i}{n_k} L(C_k), \quad i = 0, 1, \dots, n_k - 1
@@ -66,7 +66,7 @@ The edge set $E_t = E_{\text{contour}} \cup E_{\text{mesh}}$ combines two comple
 (v_i, v_{(i+1) \bmod n_k}) \in E_{\text{contour}}
 ```
 
-2. **Proximity Mesh Edges** ($E_{\text{mesh}}$): For $\lvert V_t \rvert \ge 4$, we compute the Delaunay triangulation $\operatorname{DT}(V_t)$ and retain any non-contour triangle edge whose Euclidean length satisfies:
+2. **Proximity Mesh Edges** ($E_{\text{mesh}}$): For $\lvert V_t \rvert \ge 4$, we compute the Delaunay triangulation $\text{DT}(V_t)$ and retain any non-contour triangle edge whose Euclidean length satisfies:
 
 ```math
 \lVert \mathbf{p}_u - \mathbf{p}_v \rVert_2 \le \gamma \cdot s_{\text{eff}}, \quad \gamma = 2.5
@@ -108,7 +108,7 @@ o^{(t)}_j &= \min\!\left(1,\, o^{(t-1)}_i + 0.40\right) & &
 Coordinates are upscaled by $S = 3$ ($1440 \times 1080$). For each node $v$ with smoothed degree $\tilde{d}(v)$ and opacity $o(v)$, its rendered radius in pixels is:
 
 ```math
-r(v) = \max\!\left(2,\, \operatorname{round}\!\left(r_0 + k_r \sqrt{\max\!\left(0,\, \tilde{d}(v) - 1\right)}\right)\right)
+r(v) = \max\!\left(2,\, \text{round}\!\left(r_0 + k_r \sqrt{\max\!\left(0,\, \tilde{d}(v) - 1\right)}\right)\right)
 ```
 
 with $r_0 = 2.2\text{ px}$ and $k_r = 2.6\text{ px}$. Edge opacity is $\min(o_u, o_v)$, with contour edges rendered brighter (`240`) than internal mesh edges (`155`). A Gaussian bloom layer ($\sigma = 4.0$) is additively composited with weight $w_{\text{glow}} = 0.45$.
