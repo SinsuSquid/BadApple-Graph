@@ -1,5 +1,7 @@
 # Bad Apple!! Graph
 
+![Bad Apple!! Graph Preview](bad_apple_5sec.gif)
+
 An algorithmic visualization of **Bad Apple!!** rendered as a dynamically evolving, temporally tracked **node-and-edge graph** in high-contrast monochrome (`1440×1080` at `30 fps`, muxed with the original audio).
 
 ---
