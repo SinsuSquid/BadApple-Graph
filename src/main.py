@@ -8,6 +8,7 @@ import time
 import cv2
 
 from graph_extractor import extract_frame_graph
+from graph_io import TemporalGraphWriter
 from renderer import MonochromeGraphRenderer
 from tracker import TemporalGraphTracker
 
@@ -25,6 +26,16 @@ def parse_args() -> argparse.Namespace:
         "--preview-dir",
         default="",
         help="Optional directory to save sample preview PNG frames",
+    )
+    parser.add_argument(
+        "--export-npz",
+        default="",
+        help="Optional path to export packed CSR time-domain graph (.npz)",
+    )
+    parser.add_argument(
+        "--no-video",
+        action="store_true",
+        help="Skip rendering MP4 video (useful with --export-npz)",
     )
     return parser.parse_args()
 
@@ -60,53 +71,56 @@ def main() -> None:
 
     renderer = MonochromeGraphRenderer(src_width=src_w, src_height=src_h, scale=args.scale)
     tracker = TemporalGraphTracker()
+    writer = TemporalGraphWriter(fps=fps, width=src_w, height=src_h) if args.export_npz else None
 
-    ffmpeg_cmd = [
-        "ffmpeg",
-        "-y",
-        "-f",
-        "rawvideo",
-        "-vcodec",
-        "rawvideo",
-        "-pix_fmt",
-        "bgr24",
-        "-s",
-        f"{renderer.width}x{renderer.height}",
-        "-r",
-        f"{fps:.6f}",
-        "-i",
-        "-",
-    ]
-    if args.start_sec > 0:
-        ffmpeg_cmd += ["-ss", f"{args.start_sec:.3f}"]
-    if args.duration > 0:
-        ffmpeg_cmd += ["-t", f"{args.duration:.3f}"]
-    ffmpeg_cmd += [
-        "-i",
-        str(input_path),
-        "-map",
-        "0:v:0",
-        "-map",
-        "1:a:0",
-        "-c:v",
-        "libopenh264",
-        "-pix_fmt",
-        "yuv420p",
-        "-b:v",
-        "4500k",
-        "-c:a",
-        "copy",
-        "-shortest",
-        str(output_path),
-    ]
+    proc = None
+    if not args.no_video:
+        ffmpeg_cmd = [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-vcodec",
+            "rawvideo",
+            "-pix_fmt",
+            "bgr24",
+            "-s",
+            f"{renderer.width}x{renderer.height}",
+            "-r",
+            f"{fps:.6f}",
+            "-i",
+            "-",
+        ]
+        if args.start_sec > 0:
+            ffmpeg_cmd += ["-ss", f"{args.start_sec:.3f}"]
+        if args.duration > 0:
+            ffmpeg_cmd += ["-t", f"{args.duration:.3f}"]
+        ffmpeg_cmd += [
+            "-i",
+            str(input_path),
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "libopenh264",
+            "-pix_fmt",
+            "yuv420p",
+            "-b:v",
+            "4500k",
+            "-c:a",
+            "copy",
+            "-shortest",
+            str(output_path),
+        ]
 
-    proc = subprocess.Popen(
-        ffmpeg_cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    )
-    assert proc.stdin is not None
+        proc = subprocess.Popen(
+            ffmpeg_cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        assert proc.stdin is not None
 
     preview_indices = (
         {
@@ -133,12 +147,16 @@ def main() -> None:
                 max_nodes=args.max_nodes,
             )
             tracked = tracker.update(graph)
-            rendered = renderer.render(tracked)
+            if writer is not None:
+                writer.append(tracked)
 
-            if idx in preview_indices and preview_dir is not None:
-                cv2.imwrite(str(preview_dir / f"preview_{idx:05d}.png"), rendered)
+            if proc is not None or preview_dir is not None:
+                rendered = renderer.render(tracked)
+                if idx in preview_indices and preview_dir is not None:
+                    cv2.imwrite(str(preview_dir / f"preview_{idx:05d}.png"), rendered)
+                if proc is not None and proc.stdin is not None:
+                    proc.stdin.write(rendered.tobytes())
 
-            proc.stdin.write(rendered.tobytes())
             processed += 1
 
             if processed % 300 == 0 or processed == frames_to_process:
@@ -153,14 +171,20 @@ def main() -> None:
                 )
     finally:
         cap.release()
-        proc.stdin.close()
-        stderr_out = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-        ret = proc.wait()
-        if ret != 0:
-            print(f"FFmpeg exited with code {ret}:\n{stderr_out}", file=sys.stderr)
-            sys.exit(ret)
+        if proc is not None:
+            if proc.stdin is not None:
+                proc.stdin.close()
+            stderr_out = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+            ret = proc.wait()
+            if ret != 0:
+                print(f"FFmpeg exited with code {ret}:\n{stderr_out}", file=sys.stderr)
+                sys.exit(ret)
 
-    print(f"Done! Rendered {processed} frames to {output_path} in {time.time() - t0:.1f}s.")
+    if writer is not None and args.export_npz:
+        npz_path = writer.save(args.export_npz)
+        print(f"Saved time-domain graph to {npz_path}")
+
+    print(f"Done! Processed {processed} frames in {time.time() - t0:.1f}s.")
 
 
 if __name__ == "__main__":

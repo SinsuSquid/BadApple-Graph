@@ -125,6 +125,38 @@ uv pip install --python .venv/bin/python opencv-python-headless numpy scipy pill
 # Render full video
 .venv/bin/python src/main.py --input BadApple.mp4 --output output/BadApple_Graph.mp4
 
+# Export time-domain graph (packed CSR .npz, ~5.5 MB)
+.venv/bin/python src/main.py --input BadApple.mp4 --export-npz BadApple_Graph.npz --no-video
+
 # Render a 10s sample with preview PNGs
 .venv/bin/python src/main.py --start-sec 30 --duration 10 --output output/sample.mp4 --preview-dir output/previews
+```
+
+---
+
+## Time-Domain Graph Dataset (`BadApple_Graph.npz`)
+
+The full 6,572-frame temporal graph is included in [`BadApple_Graph.npz`](BadApple_Graph.npz) using a **packed CSR (Compressed Sparse Row)** layout:
+
+- `fps`, `width`, `height`, `num_frames` — video metadata (`30.0`, `480`, `360`, `6572`)
+- `node_ptr` (`int32[T + 1]`) — frame `t` owns nodes `node_ptr[t] : node_ptr[t + 1]`
+- `xy` (`float16[N_total, 2]`) — `(x, y)` coordinates in source pixel space
+- `node_id` (`int32[N_total]`) — persistent node IDs across matched frames
+- `degrees` (`float16[N_total]`) — temporally smoothed node degrees
+- `opacities` (`uint8[N_total]`) — node opacity quantized to `0..255`
+- `edge_ptr` (`int32[T + 1]`) — frame `t` owns edges `edge_ptr[t] : edge_ptr[t + 1]`
+- `edges` (`uint16[E_total, 2]`) — local `(u, v)` node index pairs within frame `t`
+- `edge_type` (`uint8[E_total]`) — `0` = contour edge, `1` = Delaunay mesh edge
+
+```python
+import numpy as np
+
+data = np.load("BadApple_Graph.npz")
+t = 900  # frame index
+n0, n1 = data["node_ptr"][t], data["node_ptr"][t + 1]
+e0, e1 = data["edge_ptr"][t], data["edge_ptr"][t + 1]
+
+xy = data["xy"][n0:n1]           # (N_t, 2)
+ids = data["node_id"][n0:n1]     # (N_t,)
+edges = data["edges"][e0:e1]     # (E_t, 2)
 ```
